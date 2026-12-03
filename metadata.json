@@ -1,0 +1,6 @@
+{
+  "name": "Certificate Management System — TECH COMPUTER TRAINING INSTITUTE",
+  "description": "Official certificate application, manual verification, issuance, QR code authentication, and online verification platform for TECH COMPUTER TRAINING INSTITUTE (টেক কম্পিউটার ট্রেনিং ইনস্টিটিউট).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
