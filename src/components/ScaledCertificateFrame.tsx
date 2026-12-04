@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Printer } from 'lucide-react';
 import {
   CertificateTemplate,
   type CertificateRenderData,
 } from './CertificateTemplate';
-import { downloadCertificateElementAsPdf } from '../lib/certificateUtils';
+import {
+  CERTIFICATE_HEIGHT,
+  CERTIFICATE_WIDTH,
+  downloadCertificateElementAsPdf,
+  waitForCertificateReady,
+} from '../lib/certificateUtils';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface ScaledCertificateFrameProps {
@@ -21,8 +27,10 @@ export function ScaledCertificateFrame({
   const { lang, t } = useLanguage();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
+  const printRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.75);
   const [downloading, setDownloading] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +40,7 @@ export function ScaledCertificateFrame({
     const updateScale = () => {
       const availableWidth = el.clientWidth;
       if (availableWidth > 0) {
-        setScale(Math.min(1, availableWidth / 1122));
+        setScale(Math.min(1, availableWidth / CERTIFICATE_WIDTH));
       }
     };
 
@@ -41,6 +49,19 @@ export function ScaledCertificateFrame({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      const target = printRef.current || exportRef.current;
+      if (target) {
+        await waitForCertificateReady(target);
+      }
+      window.print();
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   const handleDownloadPdf = async () => {
     if (!exportRef.current) return;
@@ -72,8 +93,9 @@ export function ScaledCertificateFrame({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-slate-300 text-[#0B1F3A] bg-white hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
+              onClick={handlePrint}
+              disabled={printing}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-slate-300 text-[#0B1F3A] bg-white hover:bg-slate-50 disabled:opacity-60 rounded-md transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               {t.verify.printCertificate}
@@ -96,7 +118,7 @@ export function ScaledCertificateFrame({
       )}
 
       {exportError && (
-        <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded">
+        <p className="no-print text-xs text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded">
           {exportError}
         </p>
       )}
@@ -108,8 +130,8 @@ export function ScaledCertificateFrame({
       >
         <div
           style={{
-            width: `${1122 * scale}px`,
-            height: `${794 * scale}px`,
+            width: `${CERTIFICATE_WIDTH * scale}px`,
+            height: `${CERTIFICATE_HEIGHT * scale}px`,
             position: 'relative',
           }}
         >
@@ -117,8 +139,8 @@ export function ScaledCertificateFrame({
             style={{
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
-              width: '1122px',
-              height: '794px',
+              width: `${CERTIFICATE_WIDTH}px`,
+              height: `${CERTIFICATE_HEIGHT}px`,
             }}
             className="shadow-md"
           >
@@ -127,15 +149,38 @@ export function ScaledCertificateFrame({
         </div>
       </div>
 
-      {/* Dedicated unscaled node for exact 300-DPI PDF export & native print */}
+      {/* Dedicated unscaled desktop-dimension node (1122x794) for PDF export */}
       <div
         aria-hidden="true"
-        className="fixed -left-[9999px] top-0 pointer-events-none print:static print:left-0 print:pointer-events-auto"
+        className="no-print fixed -left-[10000px] top-0 pointer-events-none overflow-hidden"
+        style={{
+          width: `${CERTIFICATE_WIDTH}px`,
+          height: `${CERTIFICATE_HEIGHT}px`,
+        }}
       >
-        <div ref={exportRef}>
+        <div
+          ref={exportRef}
+          style={{
+            width: `${CERTIFICATE_WIDTH}px`,
+            height: `${CERTIFICATE_HEIGHT}px`,
+            margin: 0,
+            padding: 0,
+          }}
+        >
           <CertificateTemplate data={data} />
         </div>
       </div>
+
+      {/* Dedicated A4 Landscape print portal isolated outside #root */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div className="certificate-print-portal" aria-hidden="true">
+            <div ref={printRef} className="certificate-print-sheet">
+              <CertificateTemplate data={data} />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -1,10 +1,19 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Edit3, Eye, Search, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { getPublicAssetUrl, supabase } from '../../lib/supabase';
 import type { Certificate, InstituteSettings } from '../../types/database';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { ScaledCertificateFrame } from '../ScaledCertificateFrame';
+
+const COURSE_DURATION_PRESETS = [
+  '3 Months',
+  '6 Months',
+  '1 Year',
+  '45 Days',
+  '120 Hours',
+  '6 Months (360 Hours)',
+];
 
 interface AdminCertificatesTabProps {
   certificates: Certificate[];
@@ -34,8 +43,16 @@ export function AdminCertificatesTab({
   const [editCourseName, setEditCourseName] = useState('');
   const [editDuration, setEditDuration] = useState('');
   const [editGrade, setEditGrade] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setPreviewCert((prev) => {
+      if (!prev) return null;
+      return certificates.find((c) => c.id === prev.id) || prev;
+    });
+  }, [certificates]);
 
   const filtered = certificates.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -49,32 +66,64 @@ export function AdminCertificatesTab({
 
   const openEdit = (cert: Certificate) => {
     setEditingCert(cert);
-    setEditStudentName(cert.student_name);
-    setEditCourseName(cert.course_name);
-    setEditDuration(cert.course_duration);
-    setEditGrade(cert.grade_result);
+    setEditStudentName(cert.student_name ?? '');
+    setEditCourseName(cert.course_name ?? '');
+    setEditDuration(cert.course_duration ?? '');
+    setEditGrade(cert.grade_result ?? '');
+    setEditError(null);
   };
 
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase || !editingCert) return;
-    setBusy(true);
-    await supabase
-      .from('certificates')
-      .update({
-        student_name: editStudentName.trim(),
-        course_name: editCourseName.trim(),
-        course_duration: editDuration.trim(),
-        grade_result: editGrade.trim(),
-      })
-      .eq('id', editingCert.id);
 
-    await onLogAudit('certificate_edited', 'certificates', editingCert.id, {
-      certificate_id: editingCert.certificate_id,
-    });
-    await onRefresh();
-    setEditingCert(null);
-    setBusy(false);
+    const trimmedStudent = editStudentName.trim();
+    const trimmedCourse = editCourseName.trim();
+    const trimmedDuration = editDuration.trim();
+    const trimmedGrade = editGrade.trim();
+
+    if (!trimmedStudent || !trimmedCourse || !trimmedDuration || !trimmedGrade) {
+      setEditError('All certificate fields including Course Duration are required.');
+      return;
+    }
+
+    setBusy(true);
+    setEditError(null);
+    try {
+      const { data: updatedCert, error } = await supabase
+        .from('certificates')
+        .update({
+          student_name: trimmedStudent,
+          course_name: trimmedCourse,
+          course_duration: trimmedDuration,
+          grade_result: trimmedGrade,
+        })
+        .eq('id', editingCert.id)
+        .select('*')
+        .single();
+
+      if (error) {
+        setEditError(error.message);
+        return;
+      }
+
+      if (updatedCert && previewCert?.id === editingCert.id) {
+        setPreviewCert(updatedCert as Certificate);
+      }
+
+      await onLogAudit('certificate_edited', 'certificates', editingCert.id, {
+        certificate_id: editingCert.certificate_id,
+        course_duration: trimmedDuration,
+      });
+      await onRefresh();
+      setEditingCert(null);
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : 'Failed to update certificate.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const toggleRevoke = async (cert: Certificate) => {
@@ -156,7 +205,9 @@ export function AdminCertificatesTab({
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-700">
                     <p className="font-medium">{cert.course_name}</p>
-                    <p className="text-slate-500">{cert.grade_result}</p>
+                    <p className="text-slate-500">
+                      {cert.course_duration} · {cert.grade_result}
+                    </p>
                   </td>
                   <td className="py-3 px-4 font-mono text-xs tabular-nums text-slate-600">
                     {cert.issue_date}
@@ -292,10 +343,10 @@ export function AdminCertificatesTab({
 
       {/* Edit Permitted Certificate Fields Modal */}
       {editingCert && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleSaveEdit}
-            className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-6 space-y-4"
+            className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-serif text-xl font-bold text-[#0B1F3A]">
@@ -309,6 +360,11 @@ export function AdminCertificatesTab({
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {editError && (
+              <div className="text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded p-2.5">
+                {editError}
+              </div>
+            )}
             <div className="space-y-3 text-xs">
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Student Name</label>
@@ -317,7 +373,7 @@ export function AdminCertificatesTab({
                   required
                   value={editStudentName}
                   onChange={(e) => setEditStudentName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded"
+                  className="w-full px-3 py-2 text-base sm:text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0B1F3A]"
                 />
               </div>
               <div className="space-y-1">
@@ -327,18 +383,43 @@ export function AdminCertificatesTab({
                   required
                   value={editCourseName}
                   onChange={(e) => setEditCourseName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded"
+                  className="w-full px-3 py-2 text-base sm:text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0B1F3A]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700">Duration</label>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-certificate-duration"
+                  className="font-semibold text-slate-700"
+                >
+                  Course Duration
+                </label>
                 <input
+                  id="edit-certificate-duration"
                   type="text"
                   required
+                  list="edit-course-duration-options"
                   value={editDuration}
                   onChange={(e) => setEditDuration(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded"
+                  placeholder="e.g. 6 Months (360 Hours) or ৬ মাস"
+                  className="w-full px-3 py-2 text-base sm:text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0B1F3A]"
                 />
+                <datalist id="edit-course-duration-options">
+                  {COURSE_DURATION_PRESETS.map((preset) => (
+                    <option key={preset} value={preset} />
+                  ))}
+                </datalist>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {COURSE_DURATION_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEditDuration(preset)}
+                      className="px-2 py-1 text-[11px] font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="space-y-1">
                 <label className="font-semibold text-slate-700">Grade / Result</label>
@@ -347,7 +428,7 @@ export function AdminCertificatesTab({
                   required
                   value={editGrade}
                   onChange={(e) => setEditGrade(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded"
+                  className="w-full px-3 py-2 text-base sm:text-xs text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:border-[#0B1F3A]"
                 />
               </div>
             </div>
@@ -362,7 +443,7 @@ export function AdminCertificatesTab({
               <button
                 type="submit"
                 disabled={busy}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] rounded cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#0B1F3A] rounded cursor-pointer disabled:opacity-60"
               >
                 {t.common.save}
               </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { buildVerificationUrl, generateQrDataUrl } from '../lib/certificateUtils';
 import { OFFICIAL_INSTITUTE_NAME_BN, OFFICIAL_INSTITUTE_NAME_EN } from '../lib/i18n';
+import defaultEmblemUrl from '../assets/images/institute_emblem_1796302521612.jpg';
 
 export interface CertificateRenderData {
   certificateId: string;
@@ -53,8 +54,27 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
     };
   }, [verifyUrl]);
 
-  const logoSrc =
-    data.logoUrl || '/src/assets/images/institute_emblem_1796302521612.jpg';
+  const logoSrc = data.logoUrl || defaultEmblemUrl;
+
+  const studentNameLen = data.studentName.trim().length;
+  const studentNameFontSize =
+    studentNameLen <= 28
+      ? '38px'
+      : studentNameLen <= 36
+      ? '33px'
+      : studentNameLen <= 46
+      ? '28px'
+      : studentNameLen <= 58
+      ? '24px'
+      : '20px';
+
+  const courseNameLen = data.courseName.trim().length;
+  const courseNameFontSize =
+    courseNameLen <= 42
+      ? '26px'
+      : courseNameLen <= 58
+      ? '22px'
+      : '19px';
 
   const formattedDate = (() => {
     try {
@@ -71,6 +91,8 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
   return (
     <div
       id={id}
+      data-certificate-root="true"
+      data-qr-ready={qrDataUrl ? 'true' : 'false'}
       className="relative bg-white text-[#0B1F3A] select-none overflow-hidden"
       style={{
         width: '1122px',
@@ -119,9 +141,9 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
       )}
 
       {/* Certificate Main Content */}
-      <div className="relative z-10 h-full px-[68px] py-[52px] flex flex-col justify-between">
+      <div className="relative z-10 h-full px-[68px] py-[52px] flex flex-col justify-between box-border">
         {/* Header: Logo, Official Bangla & English Name, Optional Approved Student Photo */}
-        <div className="flex items-start justify-between gap-6 border-b border-slate-200 pb-5">
+        <div className="shrink-0 flex items-start justify-between gap-6 border-b border-slate-200 pb-5">
           <div className="w-24 h-24 shrink-0 flex items-center justify-center">
             <img
               src={logoSrc}
@@ -132,7 +154,7 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
             />
           </div>
 
-          <div className="flex-1 text-center space-y-1">
+          <div className="flex-1 min-w-0 text-center space-y-1">
             <p className="text-lg font-bold text-[#0B1F3A] leading-snug">
               {data.instituteNameBn || OFFICIAL_INSTITUTE_NAME_BN}
             </p>
@@ -184,7 +206,12 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
           </p>
 
           <div className="space-y-1">
-            <p className="font-serif text-[38px] font-bold text-[#0B1F3A] leading-tight border-b-2 border-[#B8860B]/50 inline-block px-10 pb-1">
+            <p
+              className={`font-serif font-bold text-[#0B1F3A] leading-tight border-b-2 border-[#B8860B]/50 inline-block pb-1 max-w-full ${
+                studentNameLen <= 28 ? 'px-10' : 'px-6'
+              } ${studentNameLen <= 68 ? 'whitespace-nowrap' : ''}`}
+              style={{ fontSize: studentNameFontSize }}
+            >
               {data.studentName}
             </p>
             <p className="text-sm text-slate-700 pt-1">
@@ -200,10 +227,13 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
           </p>
 
           <div className="max-w-3xl mx-auto bg-slate-50 border border-slate-200 rounded-md px-8 py-3.5">
-            <p className="font-serif text-[26px] font-bold text-[#0B1F3A] leading-snug">
+            <p
+              className="font-serif font-bold text-[#0B1F3A] leading-snug"
+              style={{ fontSize: courseNameFontSize }}
+            >
               {data.courseName}
             </p>
-            <div className="mt-1.5 flex items-center justify-center gap-6 text-xs font-medium text-slate-600">
+            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-xs font-medium text-slate-600">
               <span>
                 Course Duration:{' '}
                 <strong className="text-[#0B1F3A]">{data.courseDuration}</strong>
@@ -218,7 +248,7 @@ export function CertificateTemplate({ data, id }: CertificateTemplateProps) {
         </div>
 
         {/* Footer: Certificate ID & Date, Official Seal, QR Code, Authorized Signature */}
-        <div className="grid grid-cols-12 items-end gap-4 pt-4 border-t border-slate-200">
+        <div className="shrink-0 grid grid-cols-12 items-end gap-4 pt-4 border-t border-slate-200">
           {/* Left: Certificate ID & Issue Date */}
           <div className="col-span-4 space-y-1.5 text-left">
             <div>

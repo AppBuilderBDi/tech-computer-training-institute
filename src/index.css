@@ -25,16 +25,62 @@
   }
 }
 
+.certificate-print-portal {
+  display: none;
+}
+
 @media print {
   @page {
     size: A4 landscape;
     margin: 0;
   }
+
+  html,
   body {
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  body:has(.certificate-print-portal) {
+    width: 297mm !important;
+    height: 210mm !important;
+    overflow: hidden !important;
+  }
+
+  body:has(.certificate-print-portal) #root {
+    display: none !important;
+  }
+
+  .certificate-print-portal {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    page-break-before: avoid !important;
+    page-break-after: avoid !important;
+    break-before: avoid !important;
+    break-after: avoid !important;
+  }
+
+  .certificate-print-sheet {
+    width: 1122px !important;
+    height: 794px !important;
+    transform: scale(0.998);
+    transform-origin: center center;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    flex-shrink: 0 !important;
+  }
+
   .no-print {
     display: none !important;
   }
